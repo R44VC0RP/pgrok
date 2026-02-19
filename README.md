@@ -139,10 +139,51 @@ What this compose file does:
 - Mounts your local `~/.pgrok` config and `~/.ssh` keys read-only into the container
 - Uses `PGROK_TARGET_HOST=host.docker.internal` so forwarded traffic reaches services running on your host machine
 
+If `~/.pgrok/config` is missing, you can configure via compose env vars instead.
+Create a `.env` file in this repo:
+
+```bash
+PGROK_HOST=your-vps-ip-or-hostname
+PGROK_DOMAIN=yourdomain.com
+PGROK_USER=pgrok
+PGROK_SSH_KEY=~/.ssh/id_ed25519
+```
+
 If your local app is on port 3000, start a tunnel from the GUI with:
 - Subdomain: `stripe` (or anything)
 - Local Port: `3000`
 - Webhook Mode: enabled
+
+### macOS Desktop App (Electron)
+
+The repository now includes a native desktop wrapper branded with:
+- **Built by coresapian Inc.**
+
+Build and run locally:
+
+```bash
+cd desktop/electron
+npm install
+npm run dev
+```
+
+Build a macOS installer (`.dmg`):
+
+```bash
+cd desktop/electron
+npm install
+npm run dist:mac
+```
+
+Installer artifacts are written to:
+- `desktop/electron/release/`
+
+Notes:
+- The app bundles the pgrok backend binary and launches the Web Console automatically.
+- On first launch, if config is missing, the app opens a setup wizard automatically, saves `~/.pgrok/config`, and then starts the tunnel UI.
+- In development mode it also auto-creates `/Users/core/Documents/pgrok/.env` if missing (for Docker compatibility).
+- No Docker restart is required for the Electron app flow.
+- Unsigned local builds may require right-click -> Open the first time on macOS Gatekeeper.
 
 ## How it works
 

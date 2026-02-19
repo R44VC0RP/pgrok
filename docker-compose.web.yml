@@ -7,6 +7,10 @@ services:
     environment:
       PGROK_UI_PORT: "4060"
       PGROK_TARGET_HOST: host.docker.internal
+      PGROK_HOST: "${PGROK_HOST:-}"
+      PGROK_DOMAIN: "${PGROK_DOMAIN:-}"
+      PGROK_USER: "${PGROK_USER:-pgrok}"
+      PGROK_SSH_KEY: "${PGROK_SSH_KEY:-~/.ssh/id_ed25519}"
     ports:
       - "4060:4060"
     volumes:

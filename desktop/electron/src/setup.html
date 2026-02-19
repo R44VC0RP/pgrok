@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>pgrok Desktop Setup</title>
+  <style>
+    :root {
+      --bg: #edf4f6;
+      --card: #ffffff;
+      --ink: #132a35;
+      --sub: #55707d;
+      --line: #cfdde3;
+      --accent: #0f7f86;
+      --danger: #b7302c;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: "Avenir Next", "Segoe UI", sans-serif;
+      color: var(--ink);
+      background: linear-gradient(180deg, #f3f8f9, var(--bg));
+      display: grid;
+      place-items: center;
+      padding: 18px;
+    }
+
+    .card {
+      width: min(640px, 100%);
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      box-shadow: 0 16px 36px rgba(12, 40, 52, 0.12);
+      overflow: hidden;
+    }
+
+    .head {
+      padding: 18px 22px;
+      background: linear-gradient(120deg, #ffffff, #eef7f9);
+      border-bottom: 1px solid var(--line);
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 26px;
+      letter-spacing: -0.02em;
+      color: #114051;
+    }
+
+    .brand {
+      margin: 6px 0 0;
+      color: var(--sub);
+      font-size: 13px;
+    }
+
+    form {
+      display: grid;
+      gap: 14px;
+      padding: 18px 22px 22px;
+    }
+
+    label {
+      display: grid;
+      gap: 6px;
+      font-size: 13px;
+      color: var(--sub);
+    }
+
+    input {
+      width: 100%;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 10px 11px;
+      font-size: 14px;
+      color: var(--ink);
+      background: #fdfefe;
+      outline: none;
+    }
+
+    input:focus {
+      border-color: #82adb8;
+      box-shadow: 0 0 0 3px rgba(15, 127, 134, 0.18);
+    }
+
+    .row {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 8px;
+      align-items: end;
+    }
+
+    button {
+      border: 0;
+      border-radius: 10px;
+      padding: 10px 13px;
+      font-weight: 700;
+      font-family: inherit;
+      font-size: 13px;
+      cursor: pointer;
+    }
+
+    .btn-secondary {
+      border: 1px solid #c7d8de;
+      background: #edf4f7;
+      color: #1f4655;
+    }
+
+    .btn-primary {
+      background: linear-gradient(130deg, #0f8ea8, #0f7d73);
+      color: #fff;
+      margin-top: 2px;
+    }
+
+    .meta {
+      margin-top: 4px;
+      font-size: 12px;
+      color: var(--sub);
+      line-height: 1.45;
+    }
+
+    .error {
+      min-height: 18px;
+      color: var(--danger);
+      font-size: 13px;
+      margin-top: -4px;
+    }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <section class="head">
+      <h1>pgrok Desktop Setup</h1>
+      <p id="brand" class="brand">Built by coresapian Inc.</p>
+    </section>
+
+    <form id="setupForm">
+      <label>
+        VPS Host or IP
+        <input id="host" name="host" type="text" required placeholder="123.45.67.89" />
+      </label>
+
+      <label>
+        Domain
+        <input id="domain" name="domain" type="text" required placeholder="yourdomain.com" />
+      </label>
+
+      <label>
+        SSH User
+        <input id="user" name="user" type="text" value="pgrok" />
+      </label>
+
+      <label>
+        SSH Private Key
+        <div class="row">
+          <input id="sshKey" name="sshKey" type="text" value="~/.ssh/id_ed25519" />
+          <button id="browseBtn" class="btn-secondary" type="button">Browse</button>
+        </div>
+      </label>
+
+      <div class="meta">
+        The app will save config to <code id="configPath"></code>.
+        <span id="envPathWrap"></span>
+      </div>
+
+      <div id="error" class="error"></div>
+
+      <button id="saveBtn" class="btn-primary" type="submit">Save and Launch</button>
+    </form>
+  </main>
+
+  <script>
+    const hostInput = document.getElementById("host")
+    const domainInput = document.getElementById("domain")
+    const userInput = document.getElementById("user")
+    const sshKeyInput = document.getElementById("sshKey")
+    const browseBtn = document.getElementById("browseBtn")
+    const errorEl = document.getElementById("error")
+    const brandEl = document.getElementById("brand")
+    const configPathEl = document.getElementById("configPath")
+    const envPathWrap = document.getElementById("envPathWrap")
+    const form = document.getElementById("setupForm")
+
+    function setError(message) {
+      errorEl.textContent = message || ""
+    }
+
+    async function loadDefaults() {
+      try {
+        const defaults = await window.pgrokSetup.getDefaults()
+        hostInput.value = defaults.host || ""
+        domainInput.value = defaults.domain || ""
+        userInput.value = defaults.user || "pgrok"
+        sshKeyInput.value = defaults.sshKey || "~/.ssh/id_ed25519"
+        configPathEl.textContent = defaults.configPath || "~/.pgrok/config"
+        brandEl.textContent = defaults.brand || "Built by coresapian Inc."
+        if (defaults.projectEnvPath) {
+          envPathWrap.textContent = ` A project .env file may also be auto-created at ${defaults.projectEnvPath}.`
+        }
+      } catch (err) {
+        setError(err.message || String(err))
+      }
+    }
+
+    browseBtn.addEventListener("click", async () => {
+      setError("")
+      try {
+        const result = await window.pgrokSetup.pickSshKey()
+        if (!result || result.canceled) return
+        if (result.path) sshKeyInput.value = result.path
+      } catch (err) {
+        setError(err.message || String(err))
+      }
+    })
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault()
+      setError("")
+
+      const payload = {
+        host: hostInput.value.trim(),
+        domain: domainInput.value.trim(),
+        user: userInput.value.trim(),
+        sshKey: sshKeyInput.value.trim(),
+      }
+
+      try {
+        await window.pgrokSetup.save(payload)
+      } catch (err) {
+        setError(err.message || String(err))
+      }
+    })
+
+    loadDefaults()
+  </script>
+</body>
+</html>

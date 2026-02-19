@@ -8,7 +8,9 @@
  * - Live raw tunnel output log (stdout/stderr)
  */
 
-import { loadConfig } from "./config"
+import { existsSync } from "fs"
+import { homedir } from "os"
+import { loadConfig, type PgrokConfig } from "./config"
 import {
   findProxyPort,
   startProxy,
@@ -62,6 +64,8 @@ interface DashboardState {
     domain: string
     user: string
     targetHost: string
+    source: "file" | "env" | "missing"
+    warning: string | null
   }
   updatedAt: string
 }
@@ -82,7 +86,8 @@ interface ActiveSession {
 const MAX_REQUESTS = 2000
 const MAX_TUNNEL_LOGS = 4000
 const BROADCAST_DEBOUNCE_MS = 100
-const SSE_KEEPALIVE_MS = 15_000
+const SSE_KEEPALIVE_MS = 5_000
+const HTTP_IDLE_TIMEOUT_SECONDS = 120
 
 const EMPTY_STATS: ConnectionStats = {
   totalRequests: 0,
@@ -444,7 +449,7 @@ function renderHtml(uiPort: number): string {
     <section class="card hero">
       <div>
         <h1 class="title">pgrok web console</h1>
-        <p class="subtitle">Start tunnels, inspect request traffic, and stream raw tunnel output from your browser.</p>
+        <p class="subtitle">Built by coresapian Inc. Start tunnels, inspect request traffic, and stream raw tunnel output from your browser.</p>
       </div>
       <div id="modeBadge" class="badge">idle</div>
     </section>
@@ -637,7 +642,7 @@ function renderHtml(uiPort: number): string {
     function renderLogs(state) {
       const lines = state.tunnelLogs || []
       refs.logCount.textContent = String(lines.length) + ' lines'
-      refs.tunnelLog.textContent = lines.length > 0 ? lines.join('\n') : 'Waiting for activity...'
+      refs.tunnelLog.textContent = lines.length > 0 ? lines.join('\\n') : 'Waiting for activity...'
     }
 
     function renderStatusLine(state) {
@@ -656,6 +661,10 @@ function renderHtml(uiPort: number): string {
         ' | Host: ' + state.config.host +
         ' | Local target: ' + state.config.targetHost +
         err
+
+      if (state.config.warning) {
+        setError(state.config.warning)
+      }
     }
 
     function render(state) {
@@ -782,7 +791,43 @@ function renderHtml(uiPort: number): string {
 }
 
 export async function startWebGui(options: WebGuiOptions = {}): Promise<void> {
-  const config = loadConfig()
+  let configWarning: string | null = null
+  let configSource: "file" | "env" | "missing" = "file"
+  let config: PgrokConfig
+
+  try {
+    config = loadConfig()
+    configSource = "file"
+  } catch (err: any) {
+    const host = process.env.PGROK_HOST?.trim() || ""
+    const domain = process.env.PGROK_DOMAIN?.trim() || ""
+    const user = process.env.PGROK_USER?.trim() || "pgrok"
+    const rawKey = process.env.PGROK_SSH_KEY?.trim()
+    const sshKey = rawKey?.replace(/^~/, homedir())
+
+    if (host && domain) {
+      config = {
+        host,
+        domain,
+        user,
+        sshKey: sshKey && existsSync(sshKey) ? sshKey : undefined,
+      }
+      configSource = "env"
+      configWarning =
+        "Using PGROK_* environment variables because ~/.pgrok/config is missing."
+    } else {
+      config = {
+        host: "",
+        domain: "",
+        user,
+        sshKey: sshKey && existsSync(sshKey) ? sshKey : undefined,
+      }
+      configSource = "missing"
+      configWarning =
+        err?.message ??
+        "Config not found. Create ~/.pgrok/config or set PGROK_HOST and PGROK_DOMAIN."
+    }
+  }
   const targetHost = process.env.PGROK_TARGET_HOST?.trim() || "localhost"
 
   const preferredPort = options.port ?? 4060
@@ -822,6 +867,8 @@ export async function startWebGui(options: WebGuiOptions = {}): Promise<void> {
       domain: config.domain,
       user: config.user,
       targetHost,
+      source: configSource,
+      warning: configWarning,
     },
     updatedAt: new Date().toISOString(),
   })
@@ -893,6 +940,14 @@ export async function startWebGui(options: WebGuiOptions = {}): Promise<void> {
   }): { ok: boolean; error?: string } => {
     if (active) {
       return { ok: false, error: "A tunnel is already running. Stop it first." }
+    }
+
+    if (!config.host || !config.domain) {
+      return {
+        ok: false,
+        error:
+          "pgrok config missing. Create ~/.pgrok/config (PGROK_HOST + PGROK_DOMAIN) or set PGROK_HOST/PGROK_DOMAIN env vars.",
+      }
     }
 
     const subdomain = payload.subdomain.trim().toLowerCase()
@@ -1056,6 +1111,8 @@ export async function startWebGui(options: WebGuiOptions = {}): Promise<void> {
 
   const app = Bun.serve({
     port: uiPort,
+    // Keep SSE connections stable; Bun's default idle timeout is too short.
+    idleTimeout: HTTP_IDLE_TIMEOUT_SECONDS,
     async fetch(req) {
       const url = new URL(req.url)
 
@@ -1165,5 +1222,8 @@ export async function startWebGui(options: WebGuiOptions = {}): Promise<void> {
     `Configured target domain: *.${config.domain} (server host: ${config.host})`
   )
   console.log(`Local upstream target host: ${targetHost}`)
+  if (configWarning) {
+    console.log(`Config warning: ${configWarning}`)
+  }
   console.log(`Open the URL above in your browser to start and monitor tunnels.`)
 }

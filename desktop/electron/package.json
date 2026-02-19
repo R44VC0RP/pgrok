@@ -1,0 +1,48 @@
+{
+  "name": "pgrok-desktop",
+  "version": "0.1.0",
+  "description": "pgrok Desktop for macOS - Built by coresapian Inc.",
+  "main": "src/main.js",
+  "author": "coresapian Inc.",
+  "license": "MIT",
+  "scripts": {
+    "dev": "npm run build:pgrok && electron .",
+    "start": "electron .",
+    "build:pgrok": "bash ./scripts/build-pgrok-binary.sh",
+    "pack:mac": "npm run build:pgrok && electron-builder --mac dir --publish never",
+    "dist:mac": "npm run build:pgrok && electron-builder --mac dmg zip --publish never"
+  },
+  "devDependencies": {
+    "electron": "^32.2.0",
+    "electron-builder": "^24.13.3"
+  },
+  "build": {
+    "appId": "com.coresapian.pgrok.desktop",
+    "productName": "pgrok Desktop",
+    "artifactName": "pgrok-Desktop-Built-by-coresapian-Inc-${version}-${arch}.${ext}",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "bin/pgrok",
+        "to": "bin/pgrok"
+      }
+    ],
+    "mac": {
+      "category": "public.app-category.developer-tools",
+      "target": [
+        "dmg",
+        "zip"
+      ],
+      "hardenedRuntime": false
+    },
+    "dmg": {
+      "title": "pgrok Desktop (Built by coresapian Inc.)"
+    }
+  }
+}

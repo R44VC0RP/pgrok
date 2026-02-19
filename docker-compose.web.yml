@@ -1,0 +1,17 @@
+services:
+  pgrok-web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+    container_name: pgrok-web
+    environment:
+      PGROK_UI_PORT: "4060"
+      PGROK_TARGET_HOST: host.docker.internal
+    ports:
+      - "4060:4060"
+    volumes:
+      - ${HOME}/.pgrok:/root/.pgrok:ro
+      - ${HOME}/.ssh:/root/.ssh:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped

@@ -5,7 +5,7 @@
  * Matches ngrok behavior:
  * - Forwards all HTTP methods, headers, and bodies
  * - Adds standard proxy headers (X-Forwarded-For, X-Forwarded-Proto, etc.)
- * - Rewrites Host header to localhost:<port> for local service compatibility
+ * - Rewrites Host header to the configured upstream host for compatibility
  * - Strips hop-by-hop headers per HTTP spec
  * - Streams response bodies (SSE, chunked transfers)
  * - Proxies WebSocket connections bidirectionally with header/subprotocol forwarding
@@ -32,6 +32,8 @@ export interface ProxyOptions {
   // If true, upstream Host is rewritten to localhost:<targetPort>.
   // If false, original Host is preserved (recommended for webhook signatures).
   rewriteHostHeader?: boolean
+  // Upstream host to proxy to. Useful when running pgrok in Docker.
+  targetHost?: string
 }
 
 // Hop-by-hop headers that must NOT be forwarded through a proxy (RFC 2616 §13.5.1)
@@ -81,6 +83,7 @@ export function startProxy(
   options: ProxyOptions = {}
 ): ProxyHandle {
   const rewriteHostHeader = options.rewriteHostHeader ?? true
+  const targetHost = options.targetHost?.trim() || "localhost"
 
   // Track upstream WebSocket connections
   const upstreamState = new Map<object, UpstreamWsState>()
@@ -116,8 +119,8 @@ export function startProxy(
         // Keep current behavior by default for broad local app compatibility.
         // Webhook mode can preserve Host so signature checks use the public URL.
         fwdHeaders["host"] = rewriteHostHeader
-          ? `localhost:${targetPort}`
-          : (originalHost || `localhost:${targetPort}`)
+          ? `${targetHost}:${targetPort}`
+          : (originalHost || `${targetHost}:${targetPort}`)
 
         // Extract subprotocols for forwarding
         const protocolHeader = req.headers.get("sec-websocket-protocol")
@@ -139,7 +142,7 @@ export function startProxy(
 
       // --- Regular HTTP ---
       const start = performance.now()
-      const targetUrl = `http://localhost:${targetPort}${url.pathname}${url.search}`
+      const targetUrl = `http://${targetHost}:${targetPort}${url.pathname}${url.search}`
 
       try {
         // Build forwarded headers
@@ -153,8 +156,8 @@ export function startProxy(
         fwdHeaders.set(
           "host",
           rewriteHostHeader
-            ? `localhost:${targetPort}`
-            : (originalHost || `localhost:${targetPort}`)
+            ? `${targetHost}:${targetPort}`
+            : (originalHost || `${targetHost}:${targetPort}`)
         )
 
         // Standard proxy headers (what ngrok sends)
@@ -236,7 +239,7 @@ export function startProxy(
 
       open(ws) {
         const data = ws.data as unknown as WsData
-        const upstreamUrl = `ws://localhost:${targetPort}${data.path}${data.search}`
+        const upstreamUrl = `ws://${targetHost}:${targetPort}${data.path}${data.search}`
 
         // Create upstream WebSocket with forwarded headers and subprotocols
         const upstream = new WebSocket(upstreamUrl, data.protocols.length > 0 ? data.protocols : undefined)

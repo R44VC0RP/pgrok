@@ -53,6 +53,10 @@ pgrok myapp 4000
 # Webhook endpoints (preserves original Host header)
 pgrok stripe 3000 --webhook
 # => https://stripe.yourdomain.com -> localhost:3000
+
+# Browser GUI (start/stop tunnels + live logs/metrics)
+pgrok --web
+# => http://localhost:4060
 ```
 
 ## Usage
@@ -73,6 +77,10 @@ pgrok staging 8080
 # Webhook mode (preserves original Host header for signature checks)
 pgrok stripe 3000 --webhook
 # -> https://stripe.yourdomain.com
+
+# Browser GUI mode
+pgrok --web
+# -> http://localhost:4060
 
 # Debug mode -- dumps raw tunnel logs on exit
 pgrok myapp 4000 --print-logs
@@ -96,6 +104,45 @@ pgrok stripe 3000 --webhook
 ```
 
 Default mode rewrites `Host` to `localhost:<port>` for broad local-app compatibility.
+
+## Web Console
+
+Launch a local browser dashboard:
+
+```bash
+pgrok --web
+```
+
+Features:
+- Start/stop tunnels from the browser
+- Live session status + TLS state
+- Live request metrics (total, rates, p50/p90)
+- HTTP request history (latest first)
+- Raw tunnel output log (stdout/stderr)
+
+Optional port override:
+
+```bash
+pgrok --web --ui-port 4061
+```
+
+### Docker (GUI auto-launch)
+
+Run the web console in Docker and open `http://localhost:4060`:
+
+```bash
+docker compose -f docker-compose.web.yml up --build
+```
+
+What this compose file does:
+- Starts `pgrok --web --ui-port 4060` automatically
+- Mounts your local `~/.pgrok` config and `~/.ssh` keys read-only into the container
+- Uses `PGROK_TARGET_HOST=host.docker.internal` so forwarded traffic reaches services running on your host machine
+
+If your local app is on port 3000, start a tunnel from the GUI with:
+- Subdomain: `stripe` (or anything)
+- Local Port: `3000`
+- Webhook Mode: enabled
 
 ## How it works
 
@@ -149,6 +196,13 @@ PGROK_HOST=your-vps-ip
 PGROK_DOMAIN=yourdomain.com
 PGROK_USER=pgrok
 PGROK_SSH_KEY=~/.ssh/id_ed25519
+```
+
+Optional runtime env var:
+
+```bash
+# upstream host for local forwarding (default: localhost)
+PGROK_TARGET_HOST=host.docker.internal
 ```
 
 ### Server (`/opt/pgrok/`)

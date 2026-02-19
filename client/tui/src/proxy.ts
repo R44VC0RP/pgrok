@@ -28,6 +28,12 @@ export interface ProxyHandle {
   stop: () => void
 }
 
+export interface ProxyOptions {
+  // If true, upstream Host is rewritten to localhost:<targetPort>.
+  // If false, original Host is preserved (recommended for webhook signatures).
+  rewriteHostHeader?: boolean
+}
+
 // Hop-by-hop headers that must NOT be forwarded through a proxy (RFC 2616 §13.5.1)
 const HOP_BY_HOP_HEADERS = new Set([
   "connection",
@@ -71,8 +77,11 @@ interface UpstreamWsState {
 export function startProxy(
   listenPort: number,
   targetPort: number,
-  onRequest: (req: HttpRequest) => void
+  onRequest: (req: HttpRequest) => void,
+  options: ProxyOptions = {}
 ): ProxyHandle {
+  const rewriteHostHeader = options.rewriteHostHeader ?? true
+
   // Track upstream WebSocket connections
   const upstreamState = new Map<object, UpstreamWsState>()
 
@@ -104,8 +113,11 @@ export function startProxy(
           }
         })
 
-        // Rewrite host for upstream
-        fwdHeaders["host"] = `localhost:${targetPort}`
+        // Keep current behavior by default for broad local app compatibility.
+        // Webhook mode can preserve Host so signature checks use the public URL.
+        fwdHeaders["host"] = rewriteHostHeader
+          ? `localhost:${targetPort}`
+          : (originalHost || `localhost:${targetPort}`)
 
         // Extract subprotocols for forwarding
         const protocolHeader = req.headers.get("sec-websocket-protocol")
@@ -136,8 +148,14 @@ export function startProxy(
         // Strip hop-by-hop headers before forwarding
         stripHopByHop(fwdHeaders)
 
-        // Rewrite Host to localhost so the local service recognizes the request.
-        fwdHeaders.set("host", `localhost:${targetPort}`)
+        // Keep current behavior by default for broad local app compatibility.
+        // Webhook mode can preserve Host so signature checks use the public URL.
+        fwdHeaders.set(
+          "host",
+          rewriteHostHeader
+            ? `localhost:${targetPort}`
+            : (originalHost || `localhost:${targetPort}`)
+        )
 
         // Standard proxy headers (what ngrok sends)
         // Append to X-Forwarded-For chain instead of overwriting

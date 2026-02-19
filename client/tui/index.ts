@@ -27,6 +27,7 @@ const VERSION = "0.1.0"
 
 const args = process.argv.slice(2)
 const printLogs = args.includes("--print-logs") || args.includes("--debug")
+const webhookMode = args.includes("--webhook")
 const positionalArgs = args.filter((a) => !a.startsWith("--"))
 
 if (args.includes("--version") || args.includes("-v")) {
@@ -43,12 +44,14 @@ Usage:
 Options:
   --print-logs    Print raw tunnel logs on exit (for debugging)
   --debug         Alias for --print-logs
+  --webhook       Preserve original Host header (recommended for webhook signature validation)
   --version, -v   Show version
   --help, -h      Show this help
 
 Examples:
   pgrok myapp 4000        https://myapp.yourdomain.com -> localhost:4000
   pgrok api 3000          https://api.yourdomain.com -> localhost:3000
+  pgrok stripe 3000 --webhook   webhook-friendly host forwarding
 
 Configuration:
   Create ~/.pgrok/config with:
@@ -106,12 +109,15 @@ const proxy = startProxy(proxyPort, localPort, (req) => {
   stats.recordRequest(req.durationMs)
   requests.addRequest(req)
   connections.update(stats.get())
+}, {
+  rewriteHostHeader: !webhookMode,
 })
 
 // --- Spawn SSH tunnel (targets proxy, not user's service) ---
 
 logs.push(`[init] config: host=${config.host} domain=${config.domain} user=${config.user} sshKey=${config.sshKey ?? "none"}`)
 logs.push(`[init] subdomain=${subdomain} localPort=${localPort} proxyPort=${proxyPort}`)
+logs.push(`[init] webhookMode=${webhookMode}`)
 
 const tunnel = spawnTunnel(config, subdomain, proxyPort)
 logs.push(`[init] SSH process spawned, pid=${tunnel.process.pid}`)

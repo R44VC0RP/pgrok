@@ -49,6 +49,10 @@ The script installs Caddy, configures SSH tunneling, adds your SSH key, and star
 ```bash
 pgrok myapp 4000
 # => https://myapp.yourdomain.com -> localhost:4000
+
+# Webhook endpoints (preserves original Host header)
+pgrok stripe 3000 --webhook
+# => https://stripe.yourdomain.com -> localhost:3000
 ```
 
 ## Usage
@@ -66,6 +70,10 @@ pgrok api 3000
 pgrok staging 8080
 # -> https://staging.yourdomain.com
 
+# Webhook mode (preserves original Host header for signature checks)
+pgrok stripe 3000 --webhook
+# -> https://stripe.yourdomain.com
+
 # Debug mode -- dumps raw tunnel logs on exit
 pgrok myapp 4000 --print-logs
 ```
@@ -77,6 +85,17 @@ Press `Ctrl+C` to stop. The route is cleaned up automatically.
 ```bash
 ./setup.sh client --rebuild
 ```
+
+## Webhook Mode
+
+Some providers (for example Stripe, Twilio, and others) verify webhook signatures using the full callback URL.
+Use `--webhook` so pgrok preserves the incoming `Host` header instead of rewriting it to `localhost`:
+
+```bash
+pgrok stripe 3000 --webhook
+```
+
+Default mode rewrites `Host` to `localhost:<port>` for broad local-app compatibility.
 
 ## How it works
 
@@ -158,6 +177,10 @@ PGROK_SSH_KEY=~/.ssh/id_ed25519
 - Verify `pgrok-ask` is running: `systemctl status pgrok-ask`
 - Make sure ports 80 and 443 are open
 - Cloudflare proxy (orange cloud) must be OFF for the wildcard record
+
+**Webhook signature verification fails:**
+- Run pgrok with `--webhook` to preserve the public host header
+- Confirm your provider is configured with the exact `https://<subdomain>.<domain>/...` URL
 
 ## Development
 

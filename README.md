@@ -49,6 +49,14 @@ The script installs Caddy, configures SSH tunneling, adds your SSH key, and star
 ```bash
 pgrok myapp 4000
 # => https://myapp.yourdomain.com -> localhost:4000
+
+# Webhook endpoints (preserves original Host header)
+pgrok stripe 3000 --webhook
+# => https://stripe.yourdomain.com -> localhost:3000
+
+# Browser GUI (start/stop tunnels + live logs/metrics)
+pgrok --web
+# => http://localhost:4060
 ```
 
 ## Usage
@@ -66,6 +74,14 @@ pgrok api 3000
 pgrok staging 8080
 # -> https://staging.yourdomain.com
 
+# Webhook mode (preserves original Host header for signature checks)
+pgrok stripe 3000 --webhook
+# -> https://stripe.yourdomain.com
+
+# Browser GUI mode
+pgrok --web
+# -> http://localhost:4060
+
 # Debug mode -- dumps raw tunnel logs on exit
 pgrok myapp 4000 --print-logs
 ```
@@ -77,6 +93,97 @@ Press `Ctrl+C` to stop. The route is cleaned up automatically.
 ```bash
 ./setup.sh client --rebuild
 ```
+
+## Webhook Mode
+
+Some providers (for example Stripe, Twilio, and others) verify webhook signatures using the full callback URL.
+Use `--webhook` so pgrok preserves the incoming `Host` header instead of rewriting it to `localhost`:
+
+```bash
+pgrok stripe 3000 --webhook
+```
+
+Default mode rewrites `Host` to `localhost:<port>` for broad local-app compatibility.
+
+## Web Console
+
+Launch a local browser dashboard:
+
+```bash
+pgrok --web
+```
+
+Features:
+- Start/stop tunnels from the browser
+- Live session status + TLS state
+- Live request metrics (total, rates, p50/p90)
+- HTTP request history (latest first)
+- Raw tunnel output log (stdout/stderr)
+
+Optional port override:
+
+```bash
+pgrok --web --ui-port 4061
+```
+
+### Docker (GUI auto-launch)
+
+Run the web console in Docker and open `http://localhost:4060`:
+
+```bash
+docker compose -f docker-compose.web.yml up --build
+```
+
+What this compose file does:
+- Starts `pgrok --web --ui-port 4060` automatically
+- Mounts your local `~/.pgrok` config and `~/.ssh` keys read-only into the container
+- Uses `PGROK_TARGET_HOST=host.docker.internal` so forwarded traffic reaches services running on your host machine
+
+If `~/.pgrok/config` is missing, you can configure via compose env vars instead.
+Create a `.env` file in this repo:
+
+```bash
+PGROK_HOST=your-vps-ip-or-hostname
+PGROK_DOMAIN=yourdomain.com
+PGROK_USER=pgrok
+PGROK_SSH_KEY=~/.ssh/id_ed25519
+```
+
+If your local app is on port 3000, start a tunnel from the GUI with:
+- Subdomain: `stripe` (or anything)
+- Local Port: `3000`
+- Webhook Mode: enabled
+
+### macOS Desktop App (Electron)
+
+The repository now includes a native desktop wrapper branded with:
+- **Built by coresapian Inc.**
+
+Build and run locally:
+
+```bash
+cd desktop/electron
+npm install
+npm run dev
+```
+
+Build a macOS installer (`.dmg`):
+
+```bash
+cd desktop/electron
+npm install
+npm run dist:mac
+```
+
+Installer artifacts are written to:
+- `desktop/electron/release/`
+
+Notes:
+- The app bundles the pgrok backend binary and launches the Web Console automatically.
+- On first launch, if config is missing, the app opens a setup wizard automatically, saves `~/.pgrok/config`, and then starts the tunnel UI.
+- In development mode it also auto-creates `/Users/core/Documents/pgrok/.env` if missing (for Docker compatibility).
+- No Docker restart is required for the Electron app flow.
+- Unsigned local builds may require right-click -> Open the first time on macOS Gatekeeper.
 
 ## How it works
 
@@ -132,6 +239,13 @@ PGROK_USER=pgrok
 PGROK_SSH_KEY=~/.ssh/id_ed25519
 ```
 
+Optional runtime env var:
+
+```bash
+# upstream host for local forwarding (default: localhost)
+PGROK_TARGET_HOST=host.docker.internal
+```
+
 ### Server (`/opt/pgrok/`)
 
 | File | Purpose |
@@ -158,6 +272,10 @@ PGROK_SSH_KEY=~/.ssh/id_ed25519
 - Verify `pgrok-ask` is running: `systemctl status pgrok-ask`
 - Make sure ports 80 and 443 are open
 - Cloudflare proxy (orange cloud) must be OFF for the wildcard record
+
+**Webhook signature verification fails:**
+- Run pgrok with `--webhook` to preserve the public host header
+- Confirm your provider is configured with the exact `https://<subdomain>.<domain>/...` URL
 
 ## Development
 

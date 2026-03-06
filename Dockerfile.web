@@ -1,0 +1,26 @@
+# syntax=docker/dockerfile:1
+
+FROM oven/bun:1 AS build
+WORKDIR /app
+
+COPY client/tui/package.json client/tui/tsconfig.json ./
+COPY client/tui/index.ts ./index.ts
+COPY client/tui/src ./src
+
+RUN bun install --frozen-lockfile || bun install
+RUN bun build --compile --target=bun index.ts --outfile /usr/local/bin/pgrok
+
+FROM oven/bun:1
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends openssh-client ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=build /usr/local/bin/pgrok /usr/local/bin/pgrok
+
+ENV PGROK_UI_PORT=4060
+ENV PGROK_TARGET_HOST=host.docker.internal
+
+EXPOSE 4060
+
+CMD ["sh", "-c", "pgrok --web --ui-port ${PGROK_UI_PORT:-4060}"]

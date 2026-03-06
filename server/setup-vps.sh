@@ -2,6 +2,8 @@
 set -euo pipefail
 
 # pgrok VPS Setup Script
+# TODO(packaging): this script still reflects the old manual/domain-substitution
+# flow. Replace it with a thin wrapper around setup.sh server or remove it.
 # Run this on your VPS to set up the tunnel server.
 #
 # Prerequisites:

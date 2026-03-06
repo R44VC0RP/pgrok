@@ -350,6 +350,8 @@ setup_client() {
             fail "No config found at ${CONFIG_FILE}. Run setup without --rebuild first."
         fi
 
+        # TODO(packaging): stop sourcing this file as shell. Parse the config
+        # format explicitly so rebuild mode cannot execute injected shell code.
         # shellcheck source=/dev/null
         source "$CONFIG_FILE"
         success "Loaded config from ${CONFIG_FILE}"

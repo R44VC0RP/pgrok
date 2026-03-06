@@ -241,6 +241,9 @@ export function startProxy(
         const data = ws.data as unknown as WsData
         const upstreamUrl = `ws://${targetHost}:${targetPort}${data.path}${data.search}`
 
+        // TODO(packaging): the proxy currently collects forwarded headers but
+        // does not apply them to the upstream handshake. Fix this before
+        // claiming WebSocket parity with ngrok or shipping a PyPI client.
         // Create upstream WebSocket with forwarded headers and subprotocols
         const upstream = new WebSocket(upstreamUrl, data.protocols.length > 0 ? data.protocols : undefined)
         upstream.binaryType = "arraybuffer"
@@ -310,6 +313,8 @@ export function startProxy(
           // Upstream is connected, send directly
           state.ws.send(message)
         } else {
+          // TODO(packaging): bound or reject pre-open WS buffering so a slow or
+          // failed upstream cannot accumulate unbounded memory here.
           // Queue until upstream is ready
           state.queue.push(
             typeof message === "string"

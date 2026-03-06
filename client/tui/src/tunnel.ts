@@ -51,6 +51,9 @@ export function parseTunnelMessage(
 // --- Port computation (must match bash client's cksum) ---
 
 export function computeRemotePort(subdomain: string): number {
+  // TODO(packaging): Replace the shell/cksum dependency with an in-process
+  // implementation so the core client can ship as a cross-platform package
+  // without relying on POSIX tooling at runtime.
   const result = Bun.spawnSync([
     "sh",
     "-c",

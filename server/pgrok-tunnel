@@ -97,6 +97,9 @@ def _make_route(subdomain, port):
 
 def _get_routes():
     """Get current routes from Caddy, returning empty list if none exist."""
+    # TODO(packaging): distinguish "routes missing/null" from transport or API
+    # failures so we do not replace the full route array with partial data after
+    # a transient GET failure.
     req = urllib.request.Request(
         f"{CADDY_API}/config/apps/http/servers/srv0/routes",
         method="GET",
